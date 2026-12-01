@@ -11,7 +11,10 @@ import org.apache.calcite.rel.hint.RelHint;
 import org.apache.calcite.rex.RexProgram;
 import org.apache.calcite.util.Pair;
 
+import com.example.calcite.distribution.Distribution;
 import com.example.calcite.distribution.DistributionTraitDef;
+
+import static java.util.Objects.requireNonNull;
 
 /** Physical calc node. */
 public class PhysicalCalc extends Calc implements PhysicalNode {
@@ -26,12 +29,17 @@ public class PhysicalCalc extends Calc implements PhysicalNode {
 
   @Override public Pair<RelTraitSet, List<RelTraitSet>> passThroughTraits(
       RelTraitSet required) {
-    return traitsWithDistribution(required.getTrait(DistributionTraitDef.INSTANCE));
+    Distribution distribution = required.getTrait(DistributionTraitDef.INSTANCE);
+    return traitsWithDistribution(distribution, distribution);
   }
 
   @Override public Pair<RelTraitSet, List<RelTraitSet>> deriveTraits(RelTraitSet childTraits,
       int childId) {
-    return traitsWithDistribution(childTraits.getTrait(DistributionTraitDef.INSTANCE));
+    Distribution inputDistribution =
+        requireNonNull(childTraits.getTrait(DistributionTraitDef.INSTANCE), "distribution");
+    List<Integer> inputIndexes =
+        PhysicalProject.inputIndexes(program.expandList(program.getProjectList()));
+    return traitsWithDistribution(inputDistribution.project(inputIndexes), inputDistribution);
   }
 
   @Override public RelWriter explainTerms(RelWriter pw) {

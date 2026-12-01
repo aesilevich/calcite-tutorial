@@ -26,11 +26,11 @@ public interface PhysicalNode extends org.apache.calcite.rel.PhysicalNode {
     return null;
   }
 
-  /** Returns traits of node and its single input with specified distribution. */
+  /** Returns traits of node and its single input with specified distributions. */
   default Pair<RelTraitSet, List<RelTraitSet>> traitsWithDistribution(
-      @Nullable Distribution distribution) {
+      @Nullable Distribution distribution, @Nullable Distribution inputDistribution) {
     return Pair.of(getTraitSet().replace(distribution),
-        List.of(getInput(0).getTraitSet().replace(distribution)));
+        List.of(getInput(0).getTraitSet().replace(inputDistribution)));
   }
 
   /** Returns distribution of node output. */

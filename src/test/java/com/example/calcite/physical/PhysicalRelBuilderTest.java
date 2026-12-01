@@ -16,8 +16,18 @@ import static org.hamcrest.Matchers.is;
 class PhysicalRelBuilderTest {
   private CalciteTutorialDatabase database;
 
+  /** Database with table with HASH_SHARDED distribution */
+  private CalciteTutorialDatabase hashDatabase;
+
   @BeforeEach void setUp() throws Exception {
     database = new CalciteTutorialDatabase();
+    hashDatabase = new CalciteTutorialDatabase(JsonSchema.parse("""
+        {"tables": [{"name": "h", "distribution": "hash_sharded", "distributionKeys": ["a"],
+          "columns": [
+            {"name": "a", "type": "integer"},
+            {"name": "b", "type": "integer"}
+          ]}]}
+        """));
   }
 
   /** Tests building physical table scan with builder */
@@ -90,6 +100,81 @@ class PhysicalRelBuilderTest {
             + "  PhysicalProject(b=[$1], distribution=[RANDOM])\n"
             + "    PhysicalFilter(condition=[>($0, 10)], distribution=[RANDOM])\n"
             + "      PhysicalTableScan(table=[[tutorial, t]], distribution=[RANDOM])\n"));
+  }
+
+  /** Tests printing distribution of scan of table with HASH_SHARDED distribution */
+  @Test void testPrintScanWithHashShardedDistribution() {
+    RelNode rel = hashDatabase.createPhysicalRelBuilder()
+        .physicalScan("tutorial", "h")
+        .build();
+
+    assertThat(RelOptUtil.toString(rel),
+        is("PhysicalTableScan(table=[[tutorial, h]], distribution=[HASH_SHARDED[0]])\n"));
+  }
+
+  /** Tests distribution of scan with projection that changes order of key column */
+  @Test void testPrintScanWithReorderedKeyWithHashShardedDistribution() {
+    PhysicalRelBuilder builder = hashDatabase.createPhysicalRelBuilder();
+    RelNode rel = builder
+        .physicalScan("tutorial", "h")
+            .withProjection(builder.field("b"), builder.field("a"))
+        .build();
+
+    assertThat(RelOptUtil.toString(rel),
+        is("PhysicalTableScan(table=[[tutorial, h]], projection=[[1, 0]], "
+            + "distribution=[HASH_SHARDED[1]])\n"));
+  }
+
+  /** Tests distribution of scan with projection that drops key column */
+  @Test void testPrintScanWithDroppedKeyWithHashShardedDistribution() {
+    PhysicalRelBuilder builder = hashDatabase.createPhysicalRelBuilder();
+    RelNode rel = builder
+        .physicalScan("tutorial", "h")
+            .withProjection(builder.field("b"))
+        .build();
+
+    assertThat(RelOptUtil.toString(rel),
+        is("PhysicalTableScan(table=[[tutorial, h]], projection=[[1]], "
+            + "distribution=[RANDOM])\n"));
+  }
+
+  /** Tests distribution of project that changes order of key column */
+  @Test void testPrintProjectWithReorderedKeyWithHashShardedDistribution() {
+    PhysicalRelBuilder builder = hashDatabase.createPhysicalRelBuilder();
+    RelNode rel = builder
+        .physicalScan("tutorial", "h")
+        .physicalProject(builder.field("b"), builder.field("a"))
+        .build();
+
+    assertThat(RelOptUtil.toString(rel),
+        is("PhysicalProject(b=[$1], a=[$0], distribution=[HASH_SHARDED[1]])\n"
+            + "  PhysicalTableScan(table=[[tutorial, h]], distribution=[HASH_SHARDED[0]])\n"));
+  }
+
+  /** Tests distribution of project that drops key column */
+  @Test void testPrintProjectWithDroppedKeyWithHashShardedDistribution() {
+    PhysicalRelBuilder builder = hashDatabase.createPhysicalRelBuilder();
+    RelNode rel = builder
+        .physicalScan("tutorial", "h")
+        .physicalProject(builder.field("b"))
+        .build();
+
+    assertThat(RelOptUtil.toString(rel),
+        is("PhysicalProject(b=[$1], distribution=[RANDOM])\n"
+            + "  PhysicalTableScan(table=[[tutorial, h]], distribution=[HASH_SHARDED[0]])\n"));
+  }
+
+  /** Tests that filter keeps HASH_SHARDED distribution of input */
+  @Test void testPrintFilterWithHashShardedDistribution() {
+    PhysicalRelBuilder builder = hashDatabase.createPhysicalRelBuilder();
+    RelNode rel = builder
+        .physicalScan("tutorial", "h")
+        .physicalFilter(builder.greaterThan(builder.field("b"), builder.literal(10)))
+        .build();
+
+    assertThat(RelOptUtil.toString(rel),
+        is("PhysicalFilter(condition=[>($1, 10)], distribution=[HASH_SHARDED[0]])\n"
+            + "  PhysicalTableScan(table=[[tutorial, h]], distribution=[HASH_SHARDED[0]])\n"));
   }
 
   /** Tests building logical project with physical table scan with builder */

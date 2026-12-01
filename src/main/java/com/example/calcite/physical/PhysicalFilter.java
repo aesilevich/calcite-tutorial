@@ -11,6 +11,7 @@ import org.apache.calcite.rel.hint.RelHint;
 import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.util.Pair;
 
+import com.example.calcite.distribution.Distribution;
 import com.example.calcite.distribution.DistributionTraitDef;
 
 /** Physical node for filter */
@@ -26,12 +27,14 @@ public class PhysicalFilter extends Filter implements PhysicalNode {
 
   @Override public Pair<RelTraitSet, List<RelTraitSet>> passThroughTraits(
       RelTraitSet required) {
-    return traitsWithDistribution(required.getTrait(DistributionTraitDef.INSTANCE));
+    Distribution distribution = required.getTrait(DistributionTraitDef.INSTANCE);
+    return traitsWithDistribution(distribution, distribution);
   }
 
   @Override public Pair<RelTraitSet, List<RelTraitSet>> deriveTraits(RelTraitSet childTraits,
       int childId) {
-    return traitsWithDistribution(childTraits.getTrait(DistributionTraitDef.INSTANCE));
+    Distribution distribution = childTraits.getTrait(DistributionTraitDef.INSTANCE);
+    return traitsWithDistribution(distribution, distribution);
   }
 
   @Override public RelWriter explainTerms(RelWriter pw) {

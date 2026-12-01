@@ -50,10 +50,7 @@ public class PhysicalRelBuilder extends RelBuilder {
     RelOptSchema schema = requireNonNull(relOptSchema, "relOptSchema");
     RelOptTable table = requireNonNull(schema.getTableForMember(List.of(tableNames)),
         () -> "Table " + String.join(".", tableNames) + " not found");
-    Distribution distribution =
-        requireNonNull(table.unwrap(SchemaTable.class), "table").getDistribution();
-    push(new PhysicalTableScan(getCluster(), physicalTraits().replace(distribution), List.of(),
-        table, null, null));
+    push(new PhysicalTableScan(getCluster(), physicalTraits(), List.of(), table, null, null));
     return this;
   }
 
@@ -118,8 +115,12 @@ public class PhysicalRelBuilder extends RelBuilder {
 
     RelDataType rowType = RexUtil.createStructType(getCluster().getTypeFactory(),
         List.of(nodes), fieldNames, SqlValidatorUtil.F_SUGGESTER);
-    push(new PhysicalProject(getCluster(), physicalTraits(input), List.of(), input,
-        List.of(nodes), rowType));
+    Distribution inputDistribution = requireNonNull(
+        input.getTraitSet().getTrait(DistributionTraitDef.INSTANCE), "distribution");
+    Distribution distribution =
+        inputDistribution.project(PhysicalProject.inputIndexes(List.of(nodes)));
+    push(new PhysicalProject(getCluster(), physicalTraits().replace(distribution), List.of(),
+        input, List.of(nodes), rowType));
     return this;
   }
 

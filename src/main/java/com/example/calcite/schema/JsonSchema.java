@@ -148,7 +148,7 @@ public class JsonSchema {
       }
 
       List<ImmutableBitSet> keys = parseKeys(tableNode, tableName, columns);
-      Distribution distribution = parseDistribution(tableNode, tableName);
+      Distribution distribution = parseDistribution(tableNode, tableName, columns);
       tables.put(tableName, new SchemaTable(columns, rowCount, keys, distribution));
     }
 
@@ -226,25 +226,83 @@ public class JsonSchema {
    * Parses optional distribution for table. Returns SINGLETON distribution if distribution
    * is not specified.
    */
-  private static Distribution parseDistribution(JsonNode tableNode, String tableName) {
-    if (tableNode.get("distribution") == null) {
-      return Distribution.SINGLETON;
+  private static Distribution parseDistribution(JsonNode tableNode, String tableName,
+      List<SchemaTable.Column> columns) {
+    String tableDescription = "table '" + tableName + "'";
+    String name = tableNode.get("distribution") == null
+        ? "SINGLETON"
+        : getFieldText(tableNode, "distribution", tableDescription);
+
+    // checking that distribution keys are specified only for hash sharded distribution
+    boolean isHashSharded = name.toUpperCase(Locale.ROOT).equals("HASH_SHARDED");
+    if (tableNode.get("distributionKeys") == null) {
+      if (isHashSharded) {
+        throw new IllegalArgumentException("Distribution keys are not specified for "
+            + tableDescription);
+      }
+    } else if (!isHashSharded) {
+      throw new IllegalArgumentException("Distribution keys are specified for not hash "
+          + "sharded " + tableDescription);
     }
 
-    String name = getFieldText(tableNode, "distribution", "table '" + tableName + "'");
     switch (name.toUpperCase(Locale.ROOT)) {
     case "REPLICATED":
       return Distribution.REPLICATED;
     case "RANDOM":
       return Distribution.RANDOM;
     case "HASH_SHARDED":
-      return Distribution.HASH_SHARDED;
+      return Distribution.hash(parseDistributionKeys(tableNode, tableDescription, columns));
     case "SINGLETON":
       return Distribution.SINGLETON;
     default:
-      throw new IllegalArgumentException("Unknown distribution '" + name + "' for table '"
-          + tableName + "'");
+      throw new IllegalArgumentException("Unknown distribution '" + name + "' for "
+          + tableDescription);
     }
+  }
+
+  /** Parses list of distribution key column names into list of column indexes. */
+  private static List<Integer> parseDistributionKeys(JsonNode tableNode,
+      String tableDescription, List<SchemaTable.Column> columns) {
+    JsonNode keysNode = getFieldArray(tableNode, "distributionKeys", tableDescription);
+    if (keysNode.isEmpty()) {
+      throw new IllegalArgumentException("Distribution keys of " + tableDescription
+          + " are empty");
+    }
+
+    List<Integer> keys = new ArrayList<>();
+    for (JsonNode columnNode : keysNode) {
+      // checking that key element is string
+      if (!columnNode.isTextual()) {
+        throw new IllegalArgumentException("Distribution key column of " + tableDescription
+            + " is not a string");
+      }
+
+      // reading column name and finding column index by name
+      String columnName = columnNode.textValue();
+      int index = -1;
+      for (int i = 0; i < columns.size(); i++) {
+        if (columns.get(i).name.equals(columnName)) {
+          index = i;
+          break;
+        }
+      }
+
+      // checking that column with specified name exists
+      if (index < 0) {
+        throw new IllegalArgumentException("Unknown distribution key column '" + columnName
+            + "' in " + tableDescription);
+      }
+
+      // checking for duplicate key column
+      if (keys.contains(index)) {
+        throw new IllegalArgumentException("Duplicate distribution key column '" + columnName
+            + "' in " + tableDescription);
+      }
+
+      keys.add(index);
+    }
+
+    return keys;
   }
 
   /**

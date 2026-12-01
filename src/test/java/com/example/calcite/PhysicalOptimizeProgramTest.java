@@ -49,8 +49,10 @@ class PhysicalOptimizeProgramTest {
           {"name": "r", "distribution": "replicated", "columns": [
             {"name": "a", "type": "integer"}
           ]},
-          {"name": "h", "distribution": "hash_sharded", "columns": [
-            {"name": "a", "type": "integer"}
+          {"name": "h", "distribution": "hash_sharded", "distributionKeys": ["a"], "columns": [
+            {"name": "a", "type": "integer"},
+            {"name": "b", "type": "integer"},
+            {"name": "c", "type": "integer"}
           ]}
         ]}
         """));
@@ -777,6 +779,98 @@ class PhysicalOptimizeProgramTest {
         .build();
 
     RelNode optimized = optimize(rel, false);
+    assertThat(RelOptUtil.toString(optimized), is(RelOptUtil.toString(expected)));
+  }
+
+  /**
+   * Tests that scan of table with HASH_SHARDED distribution keeps key with new index when
+   * projection changes order of columns
+   */
+  @Test void testScanWithReorderedKeyWithHashShardedDistribution() {
+    RelBuilder builder = createRelBuilder();
+    RelNode rel = builder
+        .scan("distributed", "h")
+        .project(builder.field("b"), builder.field("a"))
+        .build();
+
+    PhysicalRelBuilder physicalBuilder = createPhysicalRelBuilder();
+    RelNode expected = physicalBuilder
+        .physicalScan("distributed", "h")
+            .withProjection(physicalBuilder.field("b"), physicalBuilder.field("a"))
+        .physicalExchange(Distribution.SINGLETON)
+        .build();
+
+    RelNode optimized = optimize(rel, true);
+    assertThat(RelOptUtil.toString(optimized), is(RelOptUtil.toString(expected)));
+  }
+
+  /**
+   * Tests that scan of table with HASH_SHARDED distribution has RANDOM distribution when
+   * projection drops key column
+   */
+  @Test void testScanWithDroppedKeyWithHashShardedDistribution() {
+    RelBuilder builder = createRelBuilder();
+    RelNode rel = builder
+        .scan("distributed", "h")
+        .project(builder.field("b"), builder.field("c"))
+        .build();
+
+    PhysicalRelBuilder physicalBuilder = createPhysicalRelBuilder();
+    RelNode expected = physicalBuilder
+        .physicalScan("distributed", "h")
+            .withProjection(physicalBuilder.field("b"), physicalBuilder.field("c"))
+        .physicalExchange(Distribution.SINGLETON)
+        .build();
+
+    RelNode optimized = optimize(rel, true);
+    assertThat(RelOptUtil.toString(optimized), is(RelOptUtil.toString(expected)));
+  }
+
+  /**
+   * Tests that complex project over scan of table with HASH_SHARDED distribution keeps key
+   * with new index, and exchange is added over project
+   */
+  @Test void testComplexProjectWithKeyWithHashShardedDistribution() {
+    RelBuilder builder = createRelBuilder();
+    RelNode rel = builder
+        .scan("distributed", "h")
+        .project(builder.call(SqlStdOperatorTable.PLUS, builder.field("b"), builder.field("c")),
+            builder.field("a"))
+        .build();
+
+    PhysicalRelBuilder physicalBuilder = createPhysicalRelBuilder();
+    RelNode expected = physicalBuilder
+        .physicalScan("distributed", "h")
+        .physicalProject(physicalBuilder.call(SqlStdOperatorTable.PLUS,
+            physicalBuilder.field("b"), physicalBuilder.field("c")), physicalBuilder.field("a"))
+        .physicalExchange(Distribution.SINGLETON)
+        .build();
+
+    RelNode optimized = optimize(rel, true);
+    assertThat(RelOptUtil.toString(optimized), is(RelOptUtil.toString(expected)));
+  }
+
+  /**
+   * Tests that complex project over scan of table with HASH_SHARDED distribution has RANDOM
+   * distribution when it drops key column, and exchange is added over project
+   */
+  @Test void testComplexProjectWithoutKeyWithHashShardedDistribution() {
+    RelBuilder builder = createRelBuilder();
+    RelNode rel = builder
+        .scan("distributed", "h")
+        .project(builder.call(SqlStdOperatorTable.PLUS, builder.field("a"), builder.field("b")))
+        .build();
+
+    PhysicalRelBuilder physicalBuilder = createPhysicalRelBuilder();
+    RelNode expected = physicalBuilder
+        .physicalScan("distributed", "h")
+            .withProjection(physicalBuilder.field("a"), physicalBuilder.field("b"))
+        .physicalProject(physicalBuilder.call(SqlStdOperatorTable.PLUS,
+            physicalBuilder.field("a"), physicalBuilder.field("b")))
+        .physicalExchange(Distribution.SINGLETON)
+        .build();
+
+    RelNode optimized = optimize(rel, true);
     assertThat(RelOptUtil.toString(optimized), is(RelOptUtil.toString(expected)));
   }
 }
