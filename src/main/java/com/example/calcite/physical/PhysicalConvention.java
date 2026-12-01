@@ -9,6 +9,10 @@ import org.apache.calcite.plan.RelTraitSet;
 import org.apache.calcite.rel.RelNode;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
+import com.example.calcite.distribution.DistributionTraitDef;
+
+import static java.util.Objects.requireNonNull;
+
 /** Convention for physical nodes. */
 public enum PhysicalConvention implements Convention {
   INSTANCE;
@@ -35,7 +39,15 @@ public enum PhysicalConvention implements Convention {
 
   @Override public void register(RelOptPlanner planner) {}
 
+  /** Returns true to make Volcano create abstract converters between physical subsets. */
+  @Override public boolean useAbstractConvertersForConversion(RelTraitSet fromTraits,
+      RelTraitSet toTraits) {
+    return true;
+  }
+
+  /** Creates exchange that converts input to required distribution. */
   @Override public @Nullable RelNode enforce(RelNode input, RelTraitSet required) {
-    return null;
+    return DistributionTraitDef.INSTANCE.convert(input.getCluster().getPlanner(), input,
+        requireNonNull(required.getTrait(DistributionTraitDef.INSTANCE), "distribution"), false);
   }
 }

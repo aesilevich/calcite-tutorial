@@ -18,6 +18,11 @@ import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.util.ImmutableIntList;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
+import com.example.calcite.distribution.Distribution;
+import com.example.calcite.schema.SchemaTable;
+
+import static java.util.Objects.requireNonNull;
+
 /** Physical node for table scan. */
 public class PhysicalTableScan extends TableScan implements PhysicalNode {
   /** Filtering condition for physical table scan, refers to physical table columns. */
@@ -29,9 +34,25 @@ public class PhysicalTableScan extends TableScan implements PhysicalNode {
   public PhysicalTableScan(RelOptCluster cluster, RelTraitSet traitSet,
       List<RelHint> hints, RelOptTable table, @Nullable RexNode filter,
       @Nullable ImmutableIntList projection) {
-    super(cluster, traitSet, hints, table);
+    super(cluster, traitSet.replace(distribution(table, projection)), hints, table);
     this.filter = filter;
     this.projection = projection;
+  }
+
+  /**
+   * Returns distribution of scan output for table with specified projection. Key indexes
+   * of hash sharded distribution are converted to indexes in projection, distribution is
+   * RANDOM if projection doesn't contain some key column.
+   */
+  private static Distribution distribution(RelOptTable table,
+      @Nullable ImmutableIntList projection) {
+    Distribution distribution =
+        requireNonNull(table.unwrap(SchemaTable.class), "table").getDistribution();
+    if (projection == null) {
+      return distribution;
+    }
+
+    return distribution.project(projection);
   }
 
   /** Returns filter condition for scan, or null if there is no filter. */
@@ -86,8 +107,8 @@ public class PhysicalTableScan extends TableScan implements PhysicalNode {
   }
 
   @Override public RelWriter explainTerms(RelWriter pw) {
-    return super.explainTerms(pw)
+    return explainDistribution(super.explainTerms(pw)
         .itemIf("filter", filter, filter != null)
-        .itemIf("projection", projection, projection != null);
+        .itemIf("projection", projection, projection != null));
   }
 }
