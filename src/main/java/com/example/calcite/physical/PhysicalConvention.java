@@ -7,8 +7,11 @@ import org.apache.calcite.plan.RelTrait;
 import org.apache.calcite.plan.RelTraitDef;
 import org.apache.calcite.plan.RelTraitSet;
 import org.apache.calcite.rel.RelNode;
+import org.checkerframework.checker.nullness.qual.Nullable;
 
 import com.example.calcite.distribution.DistributionTraitDef;
+
+import static java.util.Objects.requireNonNull;
 
 /** Convention for physical nodes. */
 public enum PhysicalConvention implements Convention {
@@ -43,8 +46,8 @@ public enum PhysicalConvention implements Convention {
   }
 
   /** Creates exchange that converts input to required distribution. */
-  @Override public RelNode enforce(RelNode input, RelTraitSet required) {
-    return new PhysicalUnicastExchange(input.getCluster(),
-        input.getTraitSet().replace(required.getTrait(DistributionTraitDef.INSTANCE)), input);
+  @Override public @Nullable RelNode enforce(RelNode input, RelTraitSet required) {
+    return DistributionTraitDef.INSTANCE.convert(input.getCluster().getPlanner(), input,
+        requireNonNull(required.getTrait(DistributionTraitDef.INSTANCE), "distribution"), false);
   }
 }
