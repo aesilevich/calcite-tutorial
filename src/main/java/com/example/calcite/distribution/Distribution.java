@@ -99,7 +99,8 @@ public final class Distribution implements RelTrait {
 
   /**
    * Returns whether this distribution satisfies specified distribution. Any distribution
-   * satisfies UNKNOWN, hash sharded distribution satisfies RANDOM, other distributions
+   * satisfies UNKNOWN, hash sharded distribution satisfies RANDOM, replicated distribution
+   * satisfies SINGLETON, other distributions
    * satisfy only themselves. Hash sharded distributions satisfy each other only with same
    * keys.
    */
@@ -114,6 +115,9 @@ public final class Distribution implements RelTrait {
 
     case RANDOM:
       return type == Type.RANDOM || type == Type.HASH_SHARDED;
+
+    case SINGLETON:
+      return type == Type.SINGLETON || type == Type.REPLICATED;
 
     default:
       return equals(required);

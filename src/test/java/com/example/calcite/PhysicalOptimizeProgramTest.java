@@ -716,7 +716,7 @@ class PhysicalOptimizeProgramTest {
     assertThat(RelOptUtil.toString(optimized), is(RelOptUtil.toString(expected)));
   }
 
-  /** Tests that exchange is added over scan of table with REPLICATED distribution */
+  /** Tests that exchange is not added over scan of table with REPLICATED distribution */
   @Test void testScanWithReplicatedDistribution() {
     RelNode rel = createRelBuilder()
         .scan("distributed", "r")
@@ -724,7 +724,6 @@ class PhysicalOptimizeProgramTest {
 
     RelNode expected = createPhysicalRelBuilder()
         .physicalScan("distributed", "r")
-        .physicalExchange(Distribution.SINGLETON)
         .build();
 
     RelNode optimized = optimize(rel, true);
@@ -732,7 +731,7 @@ class PhysicalOptimizeProgramTest {
   }
 
   /**
-   * Tests that exchange is added over scan of table with REPLICATED distribution with
+   * Tests that exchange is not added over scan of table with REPLICATED distribution with
    * bottom-up mode
    */
   @Test void testScanWithReplicatedDistributionWithBottomUpMode() {
@@ -742,7 +741,6 @@ class PhysicalOptimizeProgramTest {
 
     RelNode expected = createPhysicalRelBuilder()
         .physicalScan("distributed", "r")
-        .physicalExchange(Distribution.SINGLETON)
         .build();
 
     RelNode optimized = optimize(rel, false);

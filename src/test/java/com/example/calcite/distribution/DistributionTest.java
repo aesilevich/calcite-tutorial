@@ -35,7 +35,8 @@ class DistributionTest {
 
   /** Tests distributions satisfied by REPLICATED distribution */
   @Test void testReplicatedSatisfies() {
-    assertSatisfies(Distribution.REPLICATED, Distribution.REPLICATED, Distribution.UNKNOWN);
+    assertSatisfies(Distribution.REPLICATED, Distribution.REPLICATED, Distribution.SINGLETON,
+        Distribution.UNKNOWN);
   }
 
   /** Tests distributions satisfied by RANDOM distribution */
