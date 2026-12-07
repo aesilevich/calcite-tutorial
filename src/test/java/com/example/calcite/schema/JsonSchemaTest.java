@@ -9,6 +9,8 @@ import org.apache.calcite.schema.lookup.LikePattern;
 import org.apache.calcite.util.ImmutableBitSet;
 import org.junit.jupiter.api.Test;
 
+import com.example.calcite.distribution.Distribution;
+
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
@@ -402,6 +404,140 @@ class JsonSchemaTest {
             """));
 
     assertThat(e.getMessage(), is("Key column 'b' of table 't' is nullable"));
+  }
+
+  /** Tests parsing distribution for table in JSON schema. */
+  @Test void testDistribution() throws Exception {
+    Schema schema = JsonSchema.parse("""
+        {"tables": [
+          {"name": "r", "distribution": "replicated",
+           "columns": [{"name": "c", "type": "integer"}]},
+          {"name": "a", "distribution": "random",
+           "columns": [{"name": "c", "type": "integer"}]},
+          {"name": "h", "distribution": "hash_sharded", "distributionKeys": ["d", "c"],
+           "columns": [{"name": "c", "type": "integer"}, {"name": "d", "type": "integer"}]},
+          {"name": "s", "distribution": "SINGLETON",
+           "columns": [{"name": "c", "type": "integer"}]}
+        ]}
+        """);
+
+    assertThat(schema.getSchemaTable("r").getDistribution(), is(Distribution.REPLICATED));
+    assertThat(schema.getSchemaTable("a").getDistribution(), is(Distribution.RANDOM));
+    assertThat(schema.getSchemaTable("h").getDistribution(),
+        is(Distribution.hash(List.of(1, 0))));
+    assertThat(schema.getSchemaTable("s").getDistribution(), is(Distribution.SINGLETON));
+  }
+
+  /** Tests that distribution of table is SINGLETON if it's not specified in JSON schema. */
+  @Test void testDistributionDefault() throws Exception {
+    Schema schema = JsonSchema.parse("""
+        {"tables": [{"name": "t", "columns": [{"name": "c", "type": "integer"}]}]}
+        """);
+
+    assertThat(schema.getSchemaTable("t").getDistribution(), is(Distribution.SINGLETON));
+  }
+
+  /** Tests JSON schema parsing error with distribution that is not a string. */
+  @Test void testDistributionNotString() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": 1, "columns": [
+              {"name": "c", "type": "integer"}
+            ]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Field 'distribution' in table 't' is not a string"));
+  }
+
+  /** Tests JSON schema parsing error with unknown distribution. */
+  @Test void testDistributionUnknown() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "unknown", "columns": [
+              {"name": "c", "type": "integer"}
+            ]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Unknown distribution 'unknown' for table 't'"));
+  }
+
+  /** Tests JSON schema parsing error with hash sharded distribution without keys. */
+  @Test void testDistributionHashShardedWithoutKeys() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "hash_sharded", "columns": [
+              {"name": "c", "type": "integer"}
+            ]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Distribution keys are not specified for table 't'"));
+  }
+
+  /** Tests JSON schema parsing error with distribution keys for not hash sharded table. */
+  @Test void testDistributionKeysWithRandomDistribution() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "random", "distributionKeys": ["c"],
+              "columns": [{"name": "c", "type": "integer"}]}]}
+            """));
+
+    assertThat(e.getMessage(),
+        is("Distribution keys are specified for not hash sharded table 't'"));
+  }
+
+  /** Tests JSON schema parsing error with distribution keys that are not an array. */
+  @Test void testDistributionKeysNotArray() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "hash_sharded", "distributionKeys": "c",
+              "columns": [{"name": "c", "type": "integer"}]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Field 'distributionKeys' in table 't' is not an array"));
+  }
+
+  /** Tests JSON schema parsing error with empty distribution keys. */
+  @Test void testDistributionKeysEmpty() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "hash_sharded", "distributionKeys": [],
+              "columns": [{"name": "c", "type": "integer"}]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Distribution keys of table 't' are empty"));
+  }
+
+  /** Tests JSON schema parsing error with distribution key column that is not a string. */
+  @Test void testDistributionKeyColumnNotString() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "hash_sharded", "distributionKeys": [0],
+              "columns": [{"name": "c", "type": "integer"}]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Distribution key column of table 't' is not a string"));
+  }
+
+  /** Tests JSON schema parsing error with unknown distribution key column. */
+  @Test void testDistributionKeyColumnUnknown() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "hash_sharded", "distributionKeys": ["x"],
+              "columns": [{"name": "c", "type": "integer"}]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Unknown distribution key column 'x' in table 't'"));
+  }
+
+  /** Tests JSON schema parsing error with duplicate distribution key column. */
+  @Test void testDistributionKeyColumnDuplicate() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> JsonSchema.parse("""
+            {"tables": [{"name": "t", "distribution": "hash_sharded",
+              "distributionKeys": ["c", "c"], "columns": [{"name": "c", "type": "integer"}]}]}
+            """));
+
+    assertThat(e.getMessage(), is("Duplicate distribution key column 'c' in table 't'"));
   }
 
   /** Tests tables in default schema. */
